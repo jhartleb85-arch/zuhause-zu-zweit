@@ -7,7 +7,7 @@
   const eur = n => (+n || 0).toLocaleString("de-DE", { style: "currency", currency: "EUR" });
   const NAMES = { J: "Jessica", E: "Eric", B: "Wir beide", O: "Noch offen", F: "Frida", A: "Alle drei", K: "Haushaltskonto", M: "Mietkonto", T: "Tagesgeld" };
   const TONNEN = { bio: "Biotonne", gelb: "Gelbe Tonne", papier: "Papiertonne", rest: "Restmüll" };
-  const TONNE_TIPP = { rest: "Noch Restmüll in den Eimern im Haus? Vorher in die Tonne", papier: "Noch Papier im Haus? Vorher in die Tonne", bio: "Unkraut & Grünschnitt noch mit rein?", gelb: "Gelbe Säcke aus dem Haus mitnehmen?" };
+  const TONNE_TIPP = { rest: "Noch Restmüll in den Eimern im Haus? Vorher in die Tonne", papier: "Noch Papier im Haus? Vorher in die Tonne", bio: "Unkraut & Grünschnitt noch mit rein?", gelb: "Verpackungen aus dem Haus noch mit rein?" };
   const RAEUME = ["Wohnzimmer", "Küche", "Bad", "Gäste-WC", "Schlafzimmer", "Flur", "Eingangsbereich", "Haushaltsraum", "Dachboden", "Schuppen", "Garten & Außen", "Ganzes Haus"];
   const VRKAT = ["Küche & Vorrat", "Bad & Drogerie", "Putzen & Wäsche", "Haustier", "Sonstiges", "Gewürze"];
   const VR2EK = { "Küche & Vorrat": "Vorrat", "Gewürze": "Vorrat", "Bad & Drogerie": "Drogerie", "Putzen & Wäsche": "Drogerie", "Haustier": "Haustier", "Sonstiges": "Sonstiges" };
@@ -111,6 +111,10 @@
     if (!(e.mig || {}).monat1) { S.buchungen.filter(b => b.kat === "zahlung" && b.bereich !== "haus" && b.datum === "2026-11-04" && !b.fuerMonat).forEach(b => upd("buchungen", b.id, { fuerMonat: "2026-10" }));
       S.abschluesse.filter(a => a.monat === "2026-10" && !a.neu).forEach(a => upd("abschluesse", a.id, { neu: true, bis: "2026-10-31" }));
       setEinst({ mig: Object.assign({}, e.mig, { monat1: true }) }); return; }
+    if (!(e.mig || {}).ab2027) { // AWSH-Abfuhrkalender 2027, Hollenbek Moorweg
+      const plan = { gelb: "01-05 01-19 02-02 02-16 03-02 03-16 03-31 04-13 04-27 05-11 05-25 06-08 06-22 07-06 07-20 08-03 08-17 08-31 09-14 09-28 10-12 10-26 11-09 11-23 12-07 12-21", rest: "01-07 01-21 02-04 02-18 03-04 03-18 04-02 04-15 04-29 05-13 05-27 06-10 06-24 07-08 07-22 08-05 08-19 09-02 09-16 09-30 10-14 10-28 11-11 11-25 12-09 12-23", bio: "01-04 01-18 02-01 02-15 03-01 03-15 03-30 04-12 04-26 05-10 05-24 06-07 06-21 07-05 07-19 08-02 08-16 08-30 09-13 09-27 10-11 10-25 11-08 11-22 12-06 12-20", papier: "01-04 02-01 03-01 04-05 05-03 06-07 07-05 08-02 09-06 10-04 11-01 12-06" };
+      Object.keys(plan).forEach(t => plan[t].split(" ").forEach(md => { const d = "2027-" + md; if (!S.abfuhr.some(a => a.tonne === t && a.datum === d)) add("abfuhr", { tonne: t, datum: d }); }));
+      setEinst({ mig: Object.assign({}, e.mig, { ab2027: true }) }); return; }
     if (!(e.mig || {}).aldi1) { // Einkäufe 1.–3.11., die schon im Oktober-Abschluss verrechnet wurden, zählen zum Oktober
       const kand = [S.buchungen.filter(b => b.kat === "haushalt" && !b.fuerMonat && b.datum >= "2026-11-01" && b.datum <= "2026-11-03")];
       kand.push(kand[0].filter(b => b.von === "E" && b.datum === "2026-11-02"));
@@ -272,7 +276,11 @@
       (nx.length ? nx.slice(0, 5).map(g => { const w = L.wer(g), p = g.notiz && g.notiz.includes(" · ") ? g.notiz.split(" · ").length : 0, h = (g.haken || []).length;
         return '<div class="item"><div class="main" role="button" tabindex="0" data-act="geh" data-k="haushalt:proj" style="cursor:pointer"><div class="t">' + esc(g.titel) + '</div><div class="s">' + [g.datum ? wann(g) : "", g.raum ? esc(g.raum) : "", p ? "☑ " + h + "/" + p : ""].filter(Boolean).join(" · ") + "</div></div>" + '<span class="who c-' + (w || "O") + '">' + (KURZ[w] || "offen") + "</span></div>"; }).join("") + (nx.length > 5 ? '<div class="small muted">+ ' + (nx.length - 5) + " weitere</div>" : "")
       : '<div class="empty">Kein Projekt „als nächstes“ markiert.</div>') + "</div>";
-    $("woche").innerHTML = karte("Heute & überfällig", tageIts[0]); // Morgen & später: im Kalender
+    // Offene Aufgaben des anderen bleiben sichtbar, bis sie abgehakt sind
+    const ot = L.other(me), andere = offeneAufgaben().filter(g => g.datum && g.datum <= today && L.wer(g) === ot).sort((a, b) => a.datum.localeCompare(b.datum)).map(g => {
+      const ctrl = L.istPlan(g) ? '<button class="done-btn' + (offenePunkte(g) ? " gesperrt" : "") + '" data-act="gdone" data-id="' + g.id + '">Erledigen</button>' : '<input type="checkbox" class="check" data-chk="aufgabe" data-id="' + g.id + '" aria-label="Erledigt">';
+      return '<div class="item" style="opacity:.75"><div class="main"><div class="t">' + esc(g.titel) + '</div><div class="s">' + (g.datum < today ? chip("warn", "überfällig seit " + fmtK(g.datum)) : esc(g.raum || "Aufgabe")) + "</div></div>" + '<span class="who c-' + ot + '">' + KURZ[ot] + "</span>" + ctrl + "</div>"; });
+    $("woche").innerHTML = karte("Heute & überfällig", tageIts[0]) + (andere.length ? '<div class="panel"><h2>Noch offen bei ' + NAMES[ot] + '</h2><div class="list" style="margin-top:4px">' + andere.join("") + "</div></div>" : ""); // Morgen & später: im Kalender
   }
 
   /* ================= Kalender ================= */
