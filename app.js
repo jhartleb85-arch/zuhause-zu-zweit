@@ -203,7 +203,7 @@
       if (me === "J" && z.heute === "periode" && !z.beendet && z.zyklustag >= 3) hw.push({ ic: "heart", t: "🌸 Periode · Tag " + z.zyklustag, s: "Schon vorbei?", btn: '<button class="done-btn" data-act="zyEnde">Heute beendet</button>' });
       if (me === "J" && z.fragen) hw.push({ ic: "heart", t: "🌸 Periode erwartet (" + fmtK(z.naechste) + ")", s: "Schon angefangen?", btn: '<button class="done-btn" data-act="zyJa">Ja, heute</button>' });
     } }
-    if (L.dt(today).getDay() === 1 && !bWerte().some(x => x.d === today)) hw.push({ ic: "heart", t: "🐱 Booster wiegen", s: "Montag ist Wiegetag" + (bWerte().length ? " · zuletzt " + kgTxt(bWerte().slice(-1)[0].kg) : ""), go: "haushalt:booster" });
+    if (!bWerte().some(x => x.d >= montag(today))) hw.push({ ic: "heart", warn: L.dt(today).getDay() !== 1, t: "🐱 Booster wiegen", s: (L.dt(today).getDay() === 1 ? "Montag ist Wiegetag" : "Diese Woche noch nicht gewogen") + (bWerte().length ? " · zuletzt " + kgTxt(bWerte().slice(-1)[0].kg) : ""), go: "haushalt:booster" });
     const knapp = S.vorrat.filter(v => v.status === "knapp");
     if (knapp.length) hw.push({ ic: "cart", t: "Auf Angebote achten", s: knapp.map(v => v.name).join(", "), go: "einkauf" });
     { // Wochenend-Vorschlag (Fr/Sa), wenn das Wochenende frei ist
